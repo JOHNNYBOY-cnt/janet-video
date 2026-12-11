@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JANET — AI Associate</title>
+<style>
+body{margin:0;font-family:'Segoe UI','Malgun Gothic',sans-serif;background:#f3f4f6;color:#111827}
+.box{max-width:360px;margin:18vh auto;background:#fff;border-radius:12px;padding:28px;
+box-shadow:0 4px 20px rgba(0,0,0,.08)}
+h1{font-size:18px;margin:0 0 4px}p{font-size:13px;color:#6b7280;margin:0 0 18px}
+input[type=password]{width:100%;box-sizing:border-box;padding:10px 12px;font-size:15px;
+border:1px solid #d1d5db;border-radius:8px}
+label{display:flex;gap:6px;align-items:center;font-size:13px;color:#374151;margin:12px 0}
+button{width:100%;padding:10px;font-size:15px;border:0;border-radius:8px;background:#1f2937;color:#fff;cursor:pointer}
+.err{color:#dc2626;font-size:13px;min-height:18px;margin-top:10px}
+#player{display:none;background:#000;min-height:100vh;align-items:center;justify-content:center}
+#player video{width:100%;max-height:100vh}
+#load{text-align:center;margin-top:30vh;color:#6b7280;font-size:14px;display:none}
+</style></head><body>
+<div class="box" id="box" style="display:none">
+<h1>JANET — AI Associate</h1><p>Enter the password to play the video.</p>
+<form id="f"><input type="password" id="pw" autofocus autocomplete="current-password">
+<label><input type="checkbox" id="rm" checked> Remember on this PC</label>
+<button>Play</button><div class="err" id="err"></div></form>
+</div>
+<div id="load">Loading video...</div>
+<div id="player"><video id="v" controls playsinline></video></div>
+<script>
+const D={"salt": "aqp4UPpLkUAPHc9yTmXQ9g==", "iv": "LafIN94NHDMHNT2M", "iter": 600000, "ver": "20261211145321"};
+const KEY='cntdash:'+D.salt;
+const b=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+let CT=null;
+async function ct(){if(!CT){const r=await fetch('video.bin?v='+D.ver);if(!r.ok)throw new Error('fetch');CT=await r.arrayBuffer()}return CT}
+async function decrypt(raw){
+  const k=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
+  return await crypto.subtle.decrypt({name:'AES-GCM',iv:b(D.iv)},k,await ct());
+}
+function play(buf){
+  document.getElementById('box').style.display='none';
+  document.getElementById('load').style.display='none';
+  const v=document.getElementById('v');
+  v.src=URL.createObjectURL(new Blob([buf],{type:'video/mp4'}));
+  document.getElementById('player').style.display='flex';
+}
+async function derive(pw){
+  const m=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']);
+  return new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:b(D.salt),iterations:D.iter},m,256));
+}
+(async()=>{
+  let saved=null;try{saved=localStorage.getItem(KEY)}catch(e){}
+  if(saved){document.getElementById('load').style.display='';
+    try{play(await decrypt(b(saved)));return}catch(e){try{localStorage.removeItem(KEY)}catch(_){}}}
+  document.getElementById('load').style.display='none';
+  document.getElementById('box').style.display='';
+})();
+document.getElementById('f').onsubmit=async e=>{
+  e.preventDefault();
+  const err=document.getElementById('err'),remember=document.getElementById('rm').checked;
+  err.textContent='Loading video...';
+  let raw,buf;
+  try{raw=await derive(document.getElementById('pw').value);buf=await decrypt(raw)}
+  catch(x){err.textContent=(x&&x.message==='fetch')?'Could not load video. Try again.':'Wrong password.';return}
+  if(remember){try{localStorage.setItem(KEY,btoa(String.fromCharCode(...raw)))}catch(_){}}
+  play(buf);
+};
+</script></body></html>
